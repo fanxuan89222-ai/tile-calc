@@ -105,10 +105,17 @@
       <input id="loss" inputmode="decimal" value="0">
       <p class="hint">預設 0% = 只算實際面積。正鋪約 5–8%，斜鋪或人字拼建議 10–15%</p>
     </div>
-    <div class="row" style="margin-bottom:0">
-      <div><label>每箱片數</label><input id="perBox" inputmode="numeric" placeholder="例：4"></div>
-      <div><label>每箱參考價 (選填)</label><input id="price" inputmode="decimal" placeholder="元"></div>
+    <div style="margin-bottom:12px">
+      <label>每箱片數（叫貨用）</label><input id="perBox" inputmode="numeric" placeholder="例：4">
     </div>
+    <label>報價單價 (選填)</label>
+    <div class="tabs" id="unitTabs" style="margin-bottom:8px">
+      <button type="button" data-u="pc" class="on">每片</button>
+      <button type="button" data-u="box">每箱</button>
+      <button type="button" data-u="ping">每坪</button>
+      <button type="button" data-u="m2">每 m²</button>
+    </div>
+    <input id="price" inputmode="decimal" placeholder="元">
   </section>
 
   <section class="result">
@@ -123,7 +130,8 @@
 (function(){
   var PING = 400/121; // 1 坪 = 3.305785 m²
   var $ = function(id){ return document.getElementById(id); };
-  var mode = 'dim';
+  var mode = 'dim', unit = 'pc';
+  var unitName = {pc:'每片', box:'每箱', ping:'每坪', m2:'每 m²'};
   var presets = [[20,20],[30,60],[45,90],[60,120]];
 
   function num(v){ var n = parseFloat(String(v).replace(/,/g,'')); return isFinite(n) && n > 0 ? n : 0; }
@@ -187,21 +195,27 @@
     var tileA = tl * tw / 10000;
     var need = a * (1 + loss / 100);
     var pcs = Math.ceil(need / tileA - 1e-9);
+    var boxes = perBox ? Math.ceil(pcs / perBox) : 0;
+
+    var total = 0, totalNote = '';
+    if (price){
+      if (unit === 'pc'){ total = pcs * price; totalNote = pcs + ' 片 × $' + fmt(price, 2); }
+      else if (unit === 'box'){ if (boxes){ total = boxes * price; totalNote = boxes + ' 箱 × $' + fmt(price, 2); } else totalNote = '請填每箱片數'; }
+      else if (unit === 'ping'){ total = need / PING * price; totalNote = fmt(need / PING, 2) + ' 坪 × $' + fmt(price, 2); }
+      else { total = need * price; totalNote = fmt(need, 2) + ' m² × $' + fmt(price, 2); }
+    }
+
     var html = '<div class="big">';
-    if (perBox){
-      var boxes = Math.ceil(pcs / perBox);
-      html += '<div><small>訂購箱數</small><strong>' + boxes + '</strong> 箱</div>';
-      html += '<div><small>需要片數</small><strong>' + pcs + '</strong> 片</div></div>';
+    html += '<div><small>報價片數</small><strong>' + pcs + '</strong> 片</div>';
+    html += boxes ? '<div><small>叫貨箱數</small><strong>' + boxes + '</strong> 箱</div>'
+                  : '<div><small>叫貨箱數</small><strong>—</strong><small>填每箱片數</small></div>';
+    html += '</div><div class="list">';
+    if (price) html += '<div><span>報價總價（' + unitName[unit] + '）</span><span><b>' + (total ? '$' + fmt(total, 0) : '—') + '</b></span></div>' +
+                       '<div><span></span><span style="opacity:.8;font-size:13px">' + totalNote + '</span></div>';
+    if (boxes){
       var buyPcs = boxes * perBox, buyA = buyPcs * tileA;
-      html += '<div class="list">';
-      html += '<div><span>實際到貨</span><span>' + buyPcs + ' 片（多 ' + (buyPcs - pcs) + ' 片）</span></div>';
-      html += '<div><span>到貨可鋪面積</span><span>' + fmt(buyA, 2) + ' m² ／ ' + fmt(buyA / PING, 2) + ' 坪</span></div>';
+      html += '<div><span>叫貨到貨</span><span>' + buyPcs + ' 片（多 ' + (buyPcs - pcs) + ' 片）</span></div>';
       html += '<div><span>每箱面積</span><span>' + fmt(perBox * tileA, 3) + ' m² ／ ' + fmt(perBox * tileA / PING, 3) + ' 坪</span></div>';
-      if (price) html += '<div><span>參考總價</span><span><b>$' + fmt(boxes * price, 0) + '</b></span></div>';
-    } else {
-      html += '<div><small>需要片數</small><strong>' + pcs + '</strong> 片</div>';
-      html += '<div><small>訂購箱數</small><strong>—</strong><small>填每箱片數</small></div></div>';
-      html += '<div class="list">';
     }
     html += '<div><span>鋪設面積</span><span>' + fmt(a, 2) + ' m² ／ ' + fmt(a / PING, 2) + ' 坪</span></div>';
     if (loss) html += '<div><span>含損耗 ' + fmt(loss, 1) + '%</span><span>' + fmt(need, 2) + ' m²</span></div>';
@@ -240,6 +254,14 @@
     b.textContent = p[0] + '×' + p[1];
     b.onclick = function(){ $('tileL').value = p[0]; $('tileW').value = p[1]; calc(); };
     $('chips').appendChild(b);
+  });
+
+  [].forEach.call($('unitTabs').children, function(b){
+    b.onclick = function(){
+      unit = b.dataset.u;
+      [].forEach.call($('unitTabs').children, function(x){ x.classList.toggle('on', x === b); });
+      calc();
+    };
   });
 
   $('addRect').onclick = function(){ addRow(false).querySelector('.l').focus(); };
